@@ -1,0 +1,10 @@
+{
+  "setDiffLockRva": 14144624,
+  "guards": [
+    {
+      "name": "set_diff_lock",
+      "rva": 14144624,
+      "hex": "83b9e800000000750c488b416838504a740388504ac3"
+    }
+  ]
+}

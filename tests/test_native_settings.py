@@ -32,7 +32,7 @@ class NativeSettingsTests(unittest.TestCase):
             for zoom, panning in [(75,0),(100,25),(0,100),(50,50)]:
                 self.assertEqual(run(dict(schemaVersion=2,zoomSensitivity=zoom,panningSensitivity=panning))['saved'], 1)
                 self.assertEqual((run()['value'], run()['panning']), (zoom, panning))
-                self.assertEqual(json.loads(path.read_text())['schemaVersion'], 6)
+                self.assertEqual(json.loads(path.read_text())['schemaVersion'], 7)
                 self.assertFalse(run()['keepNorthUp'])
                 self.assertFalse(run()['truckStorageSearch'])
             for locked in [True, False]:
@@ -66,6 +66,21 @@ class NativeSettingsTests(unittest.TestCase):
                 self.assertEqual(run(data)['saved'], 0)
                 self.assertEqual(path.read_bytes(), before)
             data['freezeGameTime'] = True
+            self.assertFalse(run()['keepDiffLock'])
+            diff = dict(data, schemaVersion=7, keepDiffLock=True)
+            self.assertEqual(run(diff)['saved'], 1)
+            self.assertTrue(run()['keepDiffLock'])
+            self.assertTrue(run()['freezeGameTime'])
+            self.assertEqual(json.loads(path.read_text())['keepDiffLock'], True)
+            before = path.read_bytes()
+            for invalid in (None, 1, 'true'):
+                diff['keepDiffLock'] = invalid
+                self.assertEqual(run(diff)['saved'], 0)
+                self.assertEqual(path.read_bytes(), before)
+            # A schema-6 file predates the option and turns it off.
+            self.assertEqual(run(data)['saved'], 1)
+            self.assertFalse(run()['keepDiffLock'])
+            before = path.read_bytes()
             for invalid in (None, 1, 'true'):
                 data['truckStorageSearch'] = invalid
                 self.assertEqual(run(data)['saved'], 0)

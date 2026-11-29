@@ -4,6 +4,7 @@
 CONFIG.features = {wheel_mouse: ENHANCED_HOST.wheelMouse !== false, map: ENHANCED_HOST.map !== false, vehicle: ENHANCED_HOST.vehicle === true};
 let attempts = 0, timer = null, featureState = 'waiting', settingsMenu = null;
 let vehicle = null, vehicleError = null;
+let diffLock = null, diffLockError = null;
 let vehicleWinch = null, vehicleWinchError = null;
 let truckSearch = null, truckSearchError = null;
 let gameTime = null, gameTimeError = null;
@@ -26,6 +27,7 @@ function menuFeatureStates() {
         inputState: featureState, input: nativeAgent.status(),
         native: Date.now() - nativeRuntimeTime < 6500 ? nativeRuntime : null,
         menu: settingsMenu?.status(), vehicle: vehicle?.status(), vehicleError,
+        diffLock: diffLock?.status(), diffLockError,
         vehicleWinch: vehicleWinch?.status(), vehicleWinchError, truckSearch: truckSearch?.status(), truckSearchError,
         repeat: functionsRepeat?.status() || repeatState,
         gameTime: gameTime?.status(), gameTimeError
@@ -39,7 +41,7 @@ function reportNative(state, extra = {}) {
         components: {...(fastVmHooks ? {vm_dispatch:fastVmHooks.status()} : {}), game_time: gameTime?.status() || {status: gameTimeError ? 'error' : ENHANCED_HOST.general ? 'waiting' : 'disabled', fault: gameTimeError}, functions_repeat: {status: functionsRepeat?.status() || repeatState}, settings_menu: settingsMenu ? settingsMenu.status() :
             {enabled: true, status: menuFailure ? 'error' : state, reason: menuFailure}},
         features: {vehicle: {enabled: vehicleEnabled, status: vehicleEnabled ? menuFeatureStates().vehicle : 'disabled', ...vehicle?.status(),
-            reverseError: vehicleError, truckSearch: truckSearch?.status() || {status: truckSearchError ? 'error' : vehicleEnabled ? 'waiting' : 'disabled', fault: truckSearchError}, winch: vehicleWinch?.status() || {status: vehicleWinchError ? 'error' : vehicleEnabled ? 'waiting' : 'disabled', fault: vehicleWinchError}}, ...Object.fromEntries(Object.entries(inputFeatures).map(([key, enabled]) =>
+            reverseError: vehicleError, diffLock: diffLock?.status() || {status: diffLockError ? 'error' : vehicleEnabled ? 'waiting' : 'disabled', fault: diffLockError}, truckSearch: truckSearch?.status() || {status: truckSearchError ? 'error' : vehicleEnabled ? 'waiting' : 'disabled', fault: truckSearchError}, winch: vehicleWinch?.status() || {status: vehicleWinchError ? 'error' : vehicleEnabled ? 'waiting' : 'disabled', fault: vehicleWinchError}}, ...Object.fromEntries(Object.entries(inputFeatures).map(([key, enabled]) =>
             [key, enabled ? {enabled, status: state, ...extra} : {enabled, status: 'disabled'}]))},
         validation: 'Preview: see packaged validation notes'}});
 }
@@ -85,6 +87,14 @@ function attemptStart() {
             vehicle = makeVehicleReverse(resolved.profile);
             vehicle.set(ENHANCED_HOST.automaticReverse !== false);
         } catch (error) { vehicleError = String(error); vehicle = null; }
+        // Shares the ShiftGear replacement owned by the reverse option.
+        try {
+            if (!vehicle) throw Error('ShiftGear unavailable: ' + vehicleError);
+            const matches = nativeProbe.scan(DIFF_LOCK_SIGNATURES, info.sections);
+            const resolved = resolveNativeProfile(DIFF_LOCK_PROFILE, DIFF_LOCK_SIGNATURES, matches, info.sections);
+            diffLock = makeVehicleDiffLock(resolved.profile, vehicle);
+            diffLock.set(ENHANCED_HOST.keepDiffLock === true);
+        } catch (error) { diffLockError = String(error); diffLock = null; }
         try {
             const matches = nativeProbe.scan(WINCH_SIGNATURES, info.sections);
             const resolved = resolveNativeProfile(WINCH_PROFILE, WINCH_SIGNATURES, matches, info.sections);
@@ -113,7 +123,7 @@ function attemptStart() {
     }
     try {
         const validPreference = value => Number.isInteger(value) && value >= 0 && value <= 100 ? value : 50;
-        const preferences = {schemaVersion: 6, freezeGameTime: ENHANCED_HOST.freezeGameTime===true, truckStorageSearch: ENHANCED_HOST.truckStorageSearch===true, automaticReverse: ENHANCED_HOST.automaticReverse!==false, zoomSensitivity: validPreference(ENHANCED_HOST.zoomSensitivity),
+        const preferences = {schemaVersion: 7, keepDiffLock: ENHANCED_HOST.keepDiffLock===true, freezeGameTime: ENHANCED_HOST.freezeGameTime===true, truckStorageSearch: ENHANCED_HOST.truckStorageSearch===true, automaticReverse: ENHANCED_HOST.automaticReverse!==false, zoomSensitivity: validPreference(ENHANCED_HOST.zoomSensitivity),
             panningSensitivity: validPreference(ENHANCED_HOST.panningSensitivity), keepNorthUp: ENHANCED_HOST.keepNorthUp===true};
         const savePreference = (key, value) => { preferences[key] = value; send({enhancedSettings: {...preferences}}); };
         const menuGuard = result.profile.guards.find(g => g.name === 'vm_frame_push_entry');
@@ -130,6 +140,8 @@ function attemptStart() {
             onFreezeTimeChange: value => { gameTime?.set(value); savePreference('freezeGameTime', value); },
             onSearchChange: value => { truckSearch?.set(value); savePreference('truckStorageSearch', value); },
             onReverseChange: value => { vehicle?.set(value); savePreference('automaticReverse', value); },
+            keepDiffLock: preferences.keepDiffLock,
+            onDiffLockChange: value => { diffLock?.set(value); savePreference('keepDiffLock', value); },
             zoomSensitivity: preferences.zoomSensitivity,
             panningSensitivity: preferences.panningSensitivity, keepNorthUp: preferences.keepNorthUp,
             onNorthChange: value => savePreference('keepNorthUp', value),

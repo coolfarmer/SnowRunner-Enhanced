@@ -34,6 +34,8 @@ function enhancedFeatureStates(selected, runtime) {
             runtime.gameTimeError ? {fault: runtime.gameTimeError} : runtime.gameTime],
         vehicle: [runtime.vehicleError ? {fault: runtime.vehicleError} : runtime.vehicle ?
             {status: 'active', fault: runtime.vehicle.fault, faults: runtime.vehicle.unknown} : null,
+            runtime.diffLockError ? {fault: runtime.diffLockError} : runtime.diffLock ?
+            {status: 'active', fault: runtime.diffLock.fault, faults: runtime.diffLock.unknown} : null,
             runtime.vehicleWinchError ? {fault: runtime.vehicleWinchError} : runtime.vehicleWinch,
             runtime.truckSearchError ? {fault: runtime.truckSearchError} : runtime.truckSearch],
         steering_wheel_improvements: [native.steering_wheel_improvements]

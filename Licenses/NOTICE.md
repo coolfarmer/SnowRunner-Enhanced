@@ -22,3 +22,7 @@ Ultimate ASI Loader 10.0.2 (x64) is bundled under its MIT license, included as
 `Ultimate-ASI-Loader-LICENSE.txt`. Version 8.5.0 from SMT v1.5 is downloaded only
 for loader compatibility tests; SMT itself is neither extracted nor distributed.
 Pinned archive and DLL hashes are in `tools/asi_loaders.py`.
+
+The Vehicle option **Keep diff lock through neutral** (`src/diff_lock.js`) is
+ported from No Auto Reverse by trashbag88 (MIT), included as
+`SnowRunner-NoAutoReverse-trashbag88.txt`.

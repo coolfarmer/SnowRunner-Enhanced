@@ -9,7 +9,7 @@ const data=Memory.alloc(256);for(let i=0;i<4;i++)data.add(4*i).writeU32(11*(i+1)
 const CONFIG={profile:{ids:{a:0,b:4,c:8,d:12},guards:[
     {name:'vm_frame_push_entry',rva:32},{name:'vm_frame_push',rva:64}],stringPoolSlotRva:96}};
 const ENHANCED_HOST={wheelMouse:false,map:false,vehicle:false,general:false,modules:{}};
-const GAME_TIME_PROFILE={},GAME_TIME_SIGNATURES=[];
+const GAME_TIME_PROFILE={},GAME_TIME_SIGNATURES=[],DIFF_LOCK_PROFILE={},DIFF_LOCK_SIGNATURES=[];
 const SETTINGS_PROFILE={},NATIVE_SIGNATURES=[],VEHICLE_PROFILE={},VEHICLE_SIGNATURES=[],
     WINCH_PROFILE={},WINCH_SIGNATURES=[],TRUCK_SEARCH_PROFILE={},TRUCK_SEARCH_SIGNATURES=[];
 let order=[],registrations=[],stops=[],reports=[],queued=[],monitor=null,committed=false,failed=false,active=false;
@@ -33,6 +33,7 @@ function makeEnhancedSettingsMenu(profile,attach,options){return {
         if(attach.commit)throw Error('Menu must not commit a shared dispatcher');},
     status:()=>({running:true}),stop(){stops.push('menu');}};}
 const makeVehicleReverse=()=>({set(){},status:()=>({automaticReverse:true})});
+const makeVehicleDiffLock=()=>({set(){},status:()=>({keepDiffLock:false,unknown:0,fault:null})});
 const makeVehicleWinchRange=()=>({status:()=>({status:'ready'})});
 function makeVehicleTruckSearch(profile,entry,pool,enabled,attach){
     order.push('search');attach(entry,pool,()=>{},'search','CreateData',true);

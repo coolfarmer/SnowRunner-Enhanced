@@ -18,7 +18,7 @@ class FeatureStatusTests(unittest.TestCase):
         self.selected = dict.fromkeys(('wheel_mouse', 'skip_startup_logos', 'map',
                                       'general_improvements', 'vehicle', 'steering_wheel_improvements'), True)
         self.runtime = dict(inputState='active', input=dict(faults=0, navigationHitAreaRepairs=1,
-                            mapNotificationHitAreaRepairs=1), repeat='ready', gameTime=dict(status='ready'), vehicle=dict(unknown=0), vehicleWinch=dict(status='active'), truckSearch=dict(status='ready'),
+                            mapNotificationHitAreaRepairs=1), repeat='ready', gameTime=dict(status='ready'), vehicle=dict(unknown=0), diffLock=dict(unknown=0), vehicleWinch=dict(status='active'), truckSearch=dict(status='ready'),
                             native={key: dict(status='active') for key in
                                     ('skip_startup_logos', 'general_improvements', 'steering_wheel_improvements')},
                             menu=dict(zoomSensitivity=dict(status='active', zoomCalls=1),
@@ -103,6 +103,16 @@ class FeatureStatusTests(unittest.TestCase):
         self.runtime['truckSearch']['fault'] = 'Changed warehouse bytecode'
         self.assertEqual(self.api.states(self.selected, self.runtime)['vehicle'], 'error')
         self.assertEqual(self.api.states(self.selected, self.runtime)['map'], 'active')
+
+    def test_vehicle_includes_diff_lock_readiness_and_faults(self):
+        self.assertEqual(self.api.states(self.selected, self.runtime)['vehicle'], 'active')
+        self.runtime['diffLock'] = None
+        self.assertEqual(self.api.states(self.selected, self.runtime)['vehicle'], 'pending')
+        self.runtime['diffLockError'] = 'Unsupported SetDiffLock function'
+        self.assertEqual(self.api.states(self.selected, self.runtime)['vehicle'], 'error')
+        self.runtime['diffLockError'] = None
+        self.runtime['diffLock'] = dict(unknown=1)
+        self.assertEqual(self.api.states(self.selected, self.runtime)['vehicle'], 'error')
 
     def test_vehicle_includes_winch_readiness_and_faults(self):
         self.runtime['vehicleWinch'] = None

@@ -54,7 +54,7 @@ rpc.exports.run=(scenario)=>{
    ]});
  }
  let featureStates=scenario==='features'?{wheel_mouse:'active',skip_startup_logos:'inactive',map:'pending',general_improvements:'error',vehicle:'active',steering_wheel_improvements:'active'}:null;
- const reverseChanges=[],searchChanges=[],freezeChanges=[],callbacks={},menu=makeEnhancedSettingsMenu(PROFILE,(_f,_s,cb,c,m)=>{const key=c+'.'+m,previous=callbacks[key];callbacks[key]=(...args)=>{if(previous)previous(...args);cb(...args);};return {detach(){}};},{getFeatureStates:()=>featureStates,modules:{general_improvements:scenario!=='no-general',map:!['no-map','both-off'].includes(scenario),vehicle:!['no-vehicle','both-off'].includes(scenario),future:scenario==='future-on'},onReverseChange:value=>reverseChanges.push(value),onSearchChange:value=>searchChanges.push(value),onFreezeTimeChange:value=>freezeChanges.push(value)});
+ const reverseChanges=[],searchChanges=[],freezeChanges=[],diffChanges=[],callbacks={},menu=makeEnhancedSettingsMenu(PROFILE,(_f,_s,cb,c,m)=>{const key=c+'.'+m,previous=callbacks[key];callbacks[key]=(...args)=>{if(previous)previous(...args);cb(...args);};return {detach(){}};},{getFeatureStates:()=>featureStates,modules:{general_improvements:scenario!=='no-general',map:!['no-map','both-off'].includes(scenario),vehicle:!['no-vehicle','both-off'].includes(scenario),future:scenario==='future-on'},onReverseChange:value=>reverseChanges.push(value),onSearchChange:value=>searchChanges.push(value),onFreezeTimeChange:value=>freezeChanges.push(value),onDiffLockChange:value=>diffChanges.push(value)});
  menu.start(ptr(0),slot);
  const visit=()=>callbacks['UiSettingsController.CreateData'](vm(self),fn);
  const capture=()=>{callbacks['UiOneSettingSliderGammaController.GetCurrentValue'](vm(gamma),fn);callbacks['UiOneSettingStepperController.InitContent']?.(vm(step),fn);};
@@ -82,6 +82,11 @@ rpc.exports.run=(scenario)=>{
    const control=object(onOff);put(control,39,en['Freeze game time']);
    for(const value of [0,1,1,0])callbacks['UiOneSettingStepperOnOff.UpdateStatus'](vm(control,ptr(value?'0x2000000000001':'0x2000000000000')));
    menu.stop();return {freezeChanges,searchChanges,reverseChanges};
+ }
+ if(scenario==='difflock'){
+   const control=object(onOff);put(control,39,en['Keep diff lock through neutral']);
+   for(const value of [0,1,1,0])callbacks['UiOneSettingStepperOnOff.UpdateStatus'](vm(control,ptr(value?'0x2000000000001':'0x2000000000000')));
+   menu.stop();return {diffChanges,searchChanges,reverseChanges,freezeChanges};
  }
  if(scenario==='search'){
    const control=object(onOff);put(control,39,en['Truck Storage search']);
@@ -111,7 +116,7 @@ rpc.exports.run=(scenario)=>{
      const word=replacement.add(4*i).readU32(),op=word&255,arg=(word>>>8)-0x800000;
      if(op===6){
        const v=newConstants.add(arg*8).readPointer();
-       if(v.shr(48).toUInt32()===16 && /^Enhanced(About|Zoom|Panning|KeepNorthUp|AutomaticReverse|TruckStorageSearch|FreezeGameTime|Future|Feature_[a-z_]+)$/.test(readText(v)))key=readText(v);
+       if(v.shr(48).toUInt32()===16 && /^Enhanced(About|Zoom|Panning|KeepNorthUp|AutomaticReverse|KeepDiffLock|TruckStorageSearch|FreezeGameTime|Future|Feature_[a-z_]+)$/.test(readText(v)))key=readText(v);
      }
      if(op===60 && arg===5 && (replacement.add((i-2)*4).readU32()&255)===5)
        skip[key]=replacement.add((i-2)*4).readU32()===0x80000105;
@@ -301,11 +306,11 @@ class SettingsMenuTests(unittest.TestCase):
                 if scenario in ('no-map', 'both-off'):
                     disabled.update(('EnhancedZoom', 'EnhancedPanning', 'EnhancedKeepNorthUp'))
                 if scenario in ('no-vehicle', 'both-off'):
-                    disabled.update(['EnhancedAutomaticReverse','EnhancedTruckStorageSearch'])
+                    disabled.update(['EnhancedAutomaticReverse','EnhancedKeepDiffLock','EnhancedTruckStorageSearch'])
                 self.assertEqual({key for key, skip in result['skip'].items() if skip}, disabled)
                 self.assertEqual(set(result['dimmed']), disabled)
-                self.assertEqual(len(english - french), 34)
-                self.assertEqual(len(french - english), 34)
+                self.assertEqual(len(english - french), 36)
+                self.assertEqual(len(french - english), 36)
                 for texts, extracts in [(english, ('four times slower', 'fifty times slower', 'freely', 'in the installer')),
                                         (french, ('quatre fois plus lent', 'cinquante fois plus lentement', 'librement', 'dans l’installateur'))]:
                     for extract in extracts:
@@ -329,6 +334,13 @@ class SettingsMenuTests(unittest.TestCase):
         self.assertEqual(result['freezeChanges'], [True, False])
         self.assertEqual(result['searchChanges'], [])
         self.assertEqual(result['reverseChanges'], [])
+
+    def test_diff_lock_toggle_defaults_off_and_changes_only_its_preference(self):
+        result = self.script.exports_sync.run('difflock')
+        self.assertEqual(result['diffChanges'], [True, False])
+        self.assertEqual(result['searchChanges'], [])
+        self.assertEqual(result['reverseChanges'], [])
+        self.assertEqual(result['freezeChanges'], [])
 
     def test_search_toggle_saves_transitions_without_changing_reverse(self):
         result = self.script.exports_sync.run('search')
