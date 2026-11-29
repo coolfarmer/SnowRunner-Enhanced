@@ -117,6 +117,9 @@ def run_case(name, config, expected, delay=2200, wrong_name=False, synthetic=Fal
                     if config['features'].get('vehicle', {}).get('enabled'):
                         assert status['features']['vehicle']['status'] == 'active', status
                         assert status['features']['vehicle']['automaticReverse'] is False, status
+                        # Resolved in the relocated image; the opt-in hook stays off.
+                        assert status['features']['vehicle']['diffLock']['keepDiffLock'] is False, status
+                        assert status['features']['vehicle']['diffLock']['fault'] is None, status
                         assert status['features']['vehicle']['winch']['status'] == 'active', status
                         assert status['features']['vehicle']['winch']['fault'] is None, status
                         assert status['features']['vehicle']['truckSearch']['status'] == 'ready', status

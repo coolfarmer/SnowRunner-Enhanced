@@ -44,6 +44,9 @@ const enhancedMenuText = {
     reverseLabel: ['Automatic reverse', 'Marche arrière automatique'],
     reverseDesc: ['In AUTO, holding the brake after stopping engages reverse. Turn this off to select R manually.',
         'En AUTO, maintenir le frein après l’arrêt engage la marche arrière. Désactivez cette option pour sélectionner R manuellement.'],
+    diffLockLabel: ['Keep diff lock through neutral', 'Garder le blocage du différentiel au point mort'],
+    diffLockDesc: ['Keeps the diff lock on when you shift through neutral, for example with an H-pattern shifter. Your diff lock button still works as usual. In AUTO, the gearbox still turns it off when it picks a gear.',
+        'Garde le blocage du différentiel enclenché lorsque vous passez par le point mort, par exemple avec un levier en H. Votre bouton de blocage fonctionne toujours normalement. En AUTO, la boîte le désactive encore lorsqu’elle choisit un rapport.'],
     northLabel: ['Keep North Up', 'Garder le nord en haut'],
     northDesc: ['Keeps north at the top of the map. Turn this off to rotate the map freely.',
         'Garde le nord en haut de la carte. Désactivez cette option pour tourner la carte librement.'],
@@ -64,6 +67,7 @@ const enhancedMenuSections = [
     ]},
     {module: 'vehicle', category: 'vehicleCategory', rows: [
         {key: 'EnhancedAutomaticReverse', kind: 'toggle', label: 'reverseLabel', help: 'reverseDesc', initial: 1},
+        {key: 'EnhancedKeepDiffLock', kind: 'toggle', label: 'diffLockLabel', help: 'diffLockDesc', initial: 0},
         {key: 'EnhancedTruckStorageSearch', kind: 'toggle', label: 'searchLabel', help: 'searchDesc', initial: 0}
     ]}
 ];
@@ -109,6 +113,7 @@ function makeEnhancedSettingsMenu(profile, attach = hookHudHintUpdates, options 
     const zoom=makeMapZoomSensitivity(profile,{receiver,prop,get,owns:p=>ownsRow(p,'UiOneSettingSliderController','zoomLabel')},{...options,mapEnabled},attach);
     const panning=makeMapPanningSensitivity(profile,{receiver,prop,get,owns:p=>ownsRow(p,'UiOneSettingSliderController','panningLabel')},{...options,mapEnabled},attach);
     let automaticReverse=options.automaticReverse!==false;
+    let keepDiffLock=options.keepDiffLock===true;
     let freezeGameTime=options.freezeGameTime===true;
     let truckStorageSearch=options.truckStorageSearch===true;
     let northUp=options.keepNorthUp===true, cameraClass=null, northFault=null;
@@ -216,8 +221,9 @@ function makeEnhancedSettingsMenu(profile, attach = hookHudHintUpdates, options 
         const control=receiver(vm);
         const reverse=vehicleEnabled&&ownsRow(control,'UiOneSettingStepperOnOff','reverseLabel');
         const search=vehicleEnabled&&ownsRow(control,'UiOneSettingStepperOnOff','searchLabel');
+        const diffLock=vehicleEnabled&&ownsRow(control,'UiOneSettingStepperOnOff','diffLockLabel');
         const freeze=generalEnabled&&ownsRow(control,'UiOneSettingStepperOnOff','freezeTimeLabel');
-        if(!reverse&&!search&&!freeze&&!(mapEnabled&&ownsNorth(control)))return;
+        if(!reverse&&!search&&!diffLock&&!freeze&&!(mapEnabled&&ownsNorth(control)))return;
         const arg=vm.add(0x18).readPointer().add(8);
         if(arg.readPointer().shr(48).toUInt32()!==2)throw Error('Invalid on/off argument');
         // VM comparisons write only the low byte of a tagged boolean.
@@ -226,9 +232,10 @@ function makeEnhancedSettingsMenu(profile, attach = hookHudHintUpdates, options 
         // GetCurrentIndex reads hackCurrent on the ensuing native view refresh.
         if(reverse && next!==automaticReverse){options.onReverseChange?.(next);automaticReverse=next;}
         if(search && next!==truckStorageSearch){options.onSearchChange?.(next);truckStorageSearch=next;}
+        if(diffLock && next!==keepDiffLock){options.onDiffLockChange?.(next);keepDiffLock=next;}
         if(freeze && next!==freezeGameTime){options.onFreezeTimeChange?.(next);freezeGameTime=next;}
         prop(control,'hackCurrent').writePointer(ptr(next?'0x1000000000001':'0x1000000000000'));
-        if(!reverse&&!search&&!freeze&&northUp!==next){northUp=next;options.onNorthChange?.(next);}
+        if(!reverse&&!search&&!diffLock&&!freeze&&northUp!==next){northUp=next;options.onNorthChange?.(next);}
     }
     function orientCamera(vm,fn){
         if(!northUp||northFault)return;
@@ -285,6 +292,7 @@ function makeEnhancedSettingsMenu(profile, attach = hookHudHintUpdates, options 
             if(!get(pendingStepper.control,'uiSystem').equals(get(self,'uiSystem')))throw Error('Unexpected on/off template');
             plan.stepperSlot.writePointer(pendingStepper.control.or('0x20000000000000'));
             plan.indexSlots.EnhancedAutomaticReverse.writePointer(ptr(automaticReverse?'0x1000000000001':'0x1000000000000'));
+            plan.indexSlots.EnhancedKeepDiffLock.writePointer(ptr(keepDiffLock?'0x1000000000001':'0x1000000000000'));
             plan.indexSlots.EnhancedFreezeGameTime.writePointer(ptr(freezeGameTime?'0x1000000000001':'0x1000000000000'));
             plan.indexSlots.EnhancedTruckStorageSearch.writePointer(ptr(truckStorageSearch?'0x1000000000001':'0x1000000000000'));
             plan.indexSlots.EnhancedKeepNorthUp.writePointer(ptr(northUp?'0x1000000000001':'0x1000000000000'));

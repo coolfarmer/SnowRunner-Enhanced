@@ -8,6 +8,14 @@ including modded trucks. It defaults to Off. Enable it in
 list layout. The preference saves immediately and applies when returning to
 Truck Storage. Existing saved choices are preserved during updates.
 
+**Keep diff lock through neutral** keeps the diff lock on when you shift through
+neutral, for example with an H-pattern shifter. Without it, the game turns the
+lock off on every trip through N. It defaults to Off. Enable it in
+**Settings → ENHANCED → VEHICLE**; the choice saves immediately. Your diff lock
+button still works as usual, in gear and in neutral. In AUTO, the gearbox still
+turns the lock off when it picks a gear, as in the original game. Trucks whose
+diff lock is always engaged or unavailable are unaffected.
+
 With **Vehicle** enabled in the installer, winching from a long trailer can find
 and connect to nearby vehicle attachment points that the original truck-centered
 search omitted. Cable range remains unchanged. No additional setting is needed.
@@ -28,6 +36,15 @@ champ, efface la recherche et rétablit la disposition d’origine. Le choix est
 sauvegardé immédiatement et appliqué au retour dans le stockage. Les choix déjà
 sauvegardés sont conservés lors des mises à jour.
 
+**Garder le blocage du différentiel au point mort** garde le blocage enclenché
+lorsque vous passez par le point mort, par exemple avec un levier en H. Sans
+cette option, le jeu désactive le blocage à chaque passage par N. L’option est
+désactivée par défaut. Activez-la dans **Paramètres → ENHANCED → VÉHICULE**; le
+choix est sauvegardé immédiatement. Votre bouton de blocage fonctionne toujours
+normalement, en rapport comme au point mort. En AUTO, la boîte désactive encore
+le blocage lorsqu’elle choisit un rapport, comme dans le jeu d’origine. Les
+camions dont le blocage est permanent ou absent ne sont pas touchés.
+
 Lorsque **Vehicle** est activé dans l’installateur, le treuil utilisé depuis une
 longue remorque peut trouver et accrocher les points de véhicules proches que
 la recherche d’origine autour du camion omettait. La portée du câble reste
@@ -43,6 +60,39 @@ utilise la sélection à la souris; le treuil rapide à la manette et le multijo
 n’ont pas été validés.
 
 ## Implementation and validation
+
+### Keep diff lock through neutral
+
+`diff_lock.js` is ported from No Auto Reverse 1.6 by trashbag88 (MIT). A few
+milliseconds after a shift into, within or out of neutral, the gearbox calls
+`Vehicle::SetDiffLock(false)`. The option replaces that setter and refuses only
+a switch-off that arrives within 150 ms of such a shift while the truck's diff
+mode is switchable (`vehicle+0xE8` = 0) and the lock is on (`transmission+0x4A`).
+Every other call, including the player's button, goes to the original setter.
+The AUTO gearbox clears the flag directly when it picks a gear; that rule is
+unchanged.
+
+Neutral shifts are observed through the existing ShiftGear replacement in
+`vehicle.js`, which now has a single owner. It is installed while Automatic
+reverse is off or while this option is on, and reverted when neither needs it.
+A request blocked by Automatic reverse never reaches the observer. The original
+ShiftGear bytes are still verified before each installation.
+
+`diff-lock-profile.json` guards the complete 22-byte setter. No byte is masked,
+so the diff-mode, transmission and lock offsets must match exactly. A missing,
+changed or ambiguous setter, or an unavailable ShiftGear, leaves only this
+option inactive and reports Vehicle as Error.
+
+Automated tests run the reference setter bytes behind the filter: neutral
+switch-offs refused inside the window, later requests, the player's button and
+fixed diff modes passed through, shared ShiftGear ownership with Automatic
+reverse, failed installation, signature relocation and rejection. On
+November 29, 2026, the player confirmed the installed build in game with a
+wheel and an H-shifter, with Automatic reverse off: the lock stayed on through
+low → N → R → low, the diff lock button still turned it off in gear, and the
+status recorded 54 neutral shifts, 24 refused switch-offs and no faults. The
+original No Auto Reverse 1.6 implementation was confirmed in game on
+November 9, 2026. Multiplayer has not been validated.
 
 ### Truck Storage search (preview.35)
 

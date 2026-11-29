@@ -26,6 +26,9 @@ let searchStarts=0,searchEnabled=true,searchFailure=false;
 const makeVehicleTruckSearch=(_profile,_entry,_pool,enabled)=>{searchEnabled=enabled;searchStarts++;if(searchFailure)throw Error('search failed');return {set:v=>{searchEnabled=v;},status:()=>({status:'ready',enabled:searchEnabled})};};
 let reverseStarts=0,winchStarts=0,reverseFailure=false,winchFailure=false,winchFault=null;
 const makeVehicleReverse=()=>{reverseStarts++;if(reverseFailure)throw Error('reverse failed');return {set:()=>{},status:()=>({unknown:0,automaticReverse:true})};};
+const DIFF_LOCK_PROFILE={},DIFF_LOCK_SIGNATURES=[];
+let diffStarts=0,diffEnabled=false,diffFailure=false;
+const makeVehicleDiffLock=()=>{diffStarts++;if(diffFailure)throw Error('diff failed');return {set:v=>{diffEnabled=v;},status:()=>({unknown:0,keepDiffLock:diffEnabled,fault:null})};};
 const makeVehicleWinchRange=()=>{winchStarts++;if(winchFailure)throw Error('winch failed');return {status:()=>({status:winchFault?'error':'active',fault:winchFault})};};
 let menuStarts=0,menuError=false,settingsSaves=[],reports=[],order=[],menuOptions;
 const hookHudHintUpdates=()=>{};
@@ -47,6 +50,8 @@ rpc.exports={
  vehicle:(enabled,reverseFail=false,winchFail=false)=>{ENHANCED_HOST.vehicle=enabled;CONFIG.features.vehicle=enabled;reverseFailure=reverseFail;winchFailure=winchFail;},
  winchfault:()=>{winchFault='Invalid registry';},
  vehiclecounts:()=>({reverseStarts,winchStarts}),
+ diffstate:()=>({diffStarts,diffEnabled}),
+ difffail:()=>{diffFailure=true;},
  searchstate:()=>({searchStarts,searchEnabled,vehicleEnabled:menuOptions.modules.vehicle}),
  searchfail:()=>{searchFailure=true;},
  health:()=>menuOptions.getFeatureStates(),
@@ -56,7 +61,7 @@ rpc.exports={
  set:(key,value)=>{if(key==='menu')menuError=value;if(key==='features')CONFIG.features=value;if(key==='scan')scanError=value;if(key==='start')startError=value;if(key==='faults')faults=value;if(key==='ids')data.writeU32(value);},
  tick:()=>{if(queued.length)queued.shift()();},
  monitor:()=>{if(interval)interval();},
- change:(key,value)=>menuOptions[{zoom:'onZoomChange',panning:'onPanningChange',north:'onNorthChange',freeze:'onFreezeTimeChange',search:'onSearchChange'}[key]](value),
+ change:(key,value)=>menuOptions[{zoom:'onZoomChange',panning:'onPanningChange',north:'onNorthChange',freeze:'onFreezeTimeChange',search:'onSearchChange',diff:'onDiffLockChange'}[key]](value),
  state:()=>({settingsSaves,states,starts,stops,active,menuStarts,order,mapEnabled:menuOptions?.modules.map,report:reports.at(-1),pending:queued.length,interval:interval!==null})};
 '''
         self.script = self.device.create_script(source)
@@ -87,10 +92,10 @@ rpc.exports={
         self.api.change('north', True)
         self.api.change('panning', 50)
         self.assertEqual(self.api.state()['settingsSaves'], [
-            dict(schemaVersion=6, freezeGameTime=False, truckStorageSearch=False, automaticReverse=True, zoomSensitivity=50, panningSensitivity=0, keepNorthUp=False),
-            dict(schemaVersion=6, freezeGameTime=False, truckStorageSearch=False, automaticReverse=True, zoomSensitivity=75, panningSensitivity=0, keepNorthUp=False),
-            dict(schemaVersion=6, freezeGameTime=False, truckStorageSearch=False, automaticReverse=True, zoomSensitivity=75, panningSensitivity=0, keepNorthUp=True),
-            dict(schemaVersion=6, freezeGameTime=False, truckStorageSearch=False, automaticReverse=True, zoomSensitivity=75, panningSensitivity=50, keepNorthUp=True)])
+            dict(schemaVersion=7, keepDiffLock=False, freezeGameTime=False, truckStorageSearch=False, automaticReverse=True, zoomSensitivity=50, panningSensitivity=0, keepNorthUp=False),
+            dict(schemaVersion=7, keepDiffLock=False, freezeGameTime=False, truckStorageSearch=False, automaticReverse=True, zoomSensitivity=75, panningSensitivity=0, keepNorthUp=False),
+            dict(schemaVersion=7, keepDiffLock=False, freezeGameTime=False, truckStorageSearch=False, automaticReverse=True, zoomSensitivity=75, panningSensitivity=0, keepNorthUp=True),
+            dict(schemaVersion=7, keepDiffLock=False, freezeGameTime=False, truckStorageSearch=False, automaticReverse=True, zoomSensitivity=75, panningSensitivity=50, keepNorthUp=True)])
 
     def test_clock_is_opt_in_persists_and_does_not_hide_failure(self):
         self.api.general(True)
@@ -207,6 +212,39 @@ rpc.exports={
         self.assertEqual(feature['truckSearch']['status'], 'error')
         self.assertEqual(feature['winch']['status'], 'active')
         self.assertTrue(feature['automaticReverse'])
+
+    def test_diff_lock_is_opt_in_and_persists(self):
+        self.api.vehicle(True)
+        self.api.tick()
+        self.assertEqual(self.api.diffstate(), dict(diffStarts=1, diffEnabled=False))
+        self.assertEqual(self.api.health()['vehicle'], 'active')
+        self.api.change('diff', True)
+        self.assertTrue(self.api.diffstate()['diffEnabled'])
+        self.assertTrue(self.api.state()['settingsSaves'][-1]['keepDiffLock'])
+        self.assertTrue(self.api.state()['settingsSaves'][-1]['automaticReverse'])
+
+    def test_vehicle_off_has_no_diff_lock_hooks(self):
+        self.api.vehicle(False)
+        self.api.tick()
+        self.assertEqual(self.api.diffstate()['diffStarts'], 0)
+
+    def test_diff_lock_failure_keeps_reverse_and_winch(self):
+        self.api.vehicle(True)
+        self.api.difffail()
+        self.api.tick()
+        feature = self.api.state()['report']['features']['vehicle']
+        self.assertEqual(feature['diffLock']['status'], 'error')
+        self.assertTrue(feature['automaticReverse'])
+        self.assertEqual(feature['winch']['status'], 'active')
+        self.assertEqual(self.api.health()['vehicle'], 'error')
+
+    def test_reverse_failure_leaves_diff_lock_inactive(self):
+        self.api.vehicle(True, True, False)
+        self.api.tick()
+        self.assertEqual(self.api.diffstate()['diffStarts'], 0)
+        diff = self.api.state()['report']['features']['vehicle']['diffLock']
+        self.assertEqual(diff['status'], 'error')
+        self.assertIn('ShiftGear unavailable', diff['fault'])
 
     def test_reverse_failure_does_not_disable_winch(self):
         self.api.vehicle(True, True, False)
